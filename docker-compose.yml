@@ -1,0 +1,22 @@
+services:
+  vaultstream:
+    build: .
+    container_name: vaultstream
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    devices:
+      - /dev/fuse:/dev/fuse
+    cap_add:
+      - SYS_ADMIN
+    security_opt:
+      - apparmor:unconfined
+    environment:
+      - VAULT_CIPHER_DIR=/data/vault_cipher
+      - VAULT_MOUNT_DIR=/data/vault_mount
+      - VAULT_READ_ONLY=true
+      - VAULT_IDLE_TIMEOUT_MINUTES=30
+      - VAULT_LOCK_ON_SHUTDOWN=true
+    volumes:
+      - ./vault_cipher:/data/vault_cipher
+      - ./vault_mount:/data/vault_mount
