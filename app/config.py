@@ -55,6 +55,16 @@ def _detect_fusermount() -> str:
     return shutil.which("fusermount3") or shutil.which("fusermount") or "fusermount3"
 
 
+def _detect_ffmpeg() -> str:
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    local_bin = Path.home() / ".local" / "bin" / "ffmpeg"
+    if local_bin.is_file() and os.access(local_bin, os.X_OK):
+        return str(local_bin)
+    return "ffmpeg"
+
+
 @dataclass(frozen=True)
 class Settings:
     """Runtime configuration for the vault and streaming server."""
@@ -67,6 +77,8 @@ class Settings:
     allow_other: bool = False
     gocryptfs_bin: str = "gocryptfs"
     fusermount_bin: str = "fusermount3"
+    ffmpeg_bin: str = "ffmpeg"
+    thumbnail_cache_max_mb: int = 32
     host: str = "0.0.0.0"
     port: int = 8080
     stream_token_ttl_seconds: int = 3600
@@ -83,6 +95,8 @@ class Settings:
             allow_other=_parse_bool(os.getenv("VAULT_ALLOW_OTHER"), False),
             gocryptfs_bin=os.getenv("GOCRYPTFS_BIN", "gocryptfs").strip() or "gocryptfs",
             fusermount_bin=os.getenv("FUSERMOUNT_BIN", "").strip() or _detect_fusermount(),
+            ffmpeg_bin=os.getenv("FFMPEG_BIN", "").strip() or _detect_ffmpeg(),
+            thumbnail_cache_max_mb=max(1, _parse_int(os.getenv("THUMBNAIL_CACHE_MAX_MB"), 32)),
             host=os.getenv("HOST", "0.0.0.0").strip() or "0.0.0.0",
             port=_parse_int(os.getenv("PORT"), 8080),
             stream_token_ttl_seconds=max(60, _parse_int(os.getenv("STREAM_TOKEN_TTL_SECONDS"), 3600)),

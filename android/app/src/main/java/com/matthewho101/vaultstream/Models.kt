@@ -18,6 +18,7 @@ data class VaultItem(
     val mtime: Long,
     val mimeType: String,
     val hasSubtitle: Boolean,
+    val hasThumbnail: Boolean = false,
 )
 
 data class DirectoryListing(

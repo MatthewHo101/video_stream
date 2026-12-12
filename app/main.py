@@ -18,6 +18,7 @@ from app.streaming import (
     list_directory,
     resolve_safe_path,
 )
+from app.thumbnails import ThumbnailService
 from app.vault import (
     InvalidPasswordError,
     VaultConfigError,
@@ -42,6 +43,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Create a FastAPI application wired to a VaultManager."""
     cfg = settings or Settings.from_env()
     vault = VaultManager(cfg)
+    thumbs = ThumbnailService(
+        ffmpeg_bin=cfg.ffmpeg_bin,
+        max_bytes=cfg.thumbnail_cache_max_mb * 1024 * 1024,
+    )
+    vault.register_on_lock(thumbs.clear_and_cancel)
 
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
@@ -76,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="VaultStream", version="1.0.0", lifespan=lifespan)
     app.state.settings = cfg
     app.state.vault = vault
+    app.state.thumbs = thumbs
 
     def _require_unlocked() -> None:
         if not vault.is_unlocked():
@@ -175,6 +182,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             head_only=head_only,
             download=download,
         )
+
+    @app.get("/api/thumbnail")
+    async def thumbnail(
+        path: str = Query(...),
+        w: int = Query(default=360, ge=120, le=640),
+    ) -> Response:
+        _require_unlocked()
+        try:
+            target = resolve_safe_path(cfg.mount_dir, path)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail="File not found")
+
+        from app.streaming import classify_extension
+
+        category = classify_extension(target.suffix)
+        if category not in {"video", "image"}:
+            raise HTTPException(status_code=404, detail="No thumbnail for this file type")
+
+        rel = target.relative_to(cfg.mount_dir.resolve()).as_posix()
+        jpeg = await thumbs.get_thumbnail(target, rel, category, width=w)
+        if jpeg is None:
+            raise HTTPException(status_code=404, detail="Thumbnail unavailable")
+
+        vault.touch()
+        return Response(content=jpeg, media_type="image/jpeg", headers=NO_CACHE_HEADERS)
 
     @app.get("/api/subtitle")
     async def subtitle(path: str = Query(...)) -> Response:

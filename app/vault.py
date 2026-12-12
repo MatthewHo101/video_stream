@@ -7,6 +7,7 @@ import os
 import secrets
 import time
 from pathlib import Path
+from typing import Callable
 
 from app.config import Settings
 
@@ -52,6 +53,17 @@ class VaultManager:
         self._session_secret: bytes | None = None
         self._unlocked_at: float | None = None
         self._last_activity_at: float | None = None
+        self._on_lock_callbacks: list[Callable[[], None]] = []
+
+    def register_on_lock(self, callback: Callable[[], None]) -> None:
+        self._on_lock_callbacks.append(callback)
+
+    def _run_on_lock_callbacks(self) -> None:
+        for cb in self._on_lock_callbacks:
+            try:
+                cb()
+            except Exception:
+                pass
 
     def is_cipher_configured(self) -> bool:
         return (self.settings.cipher_dir / "gocryptfs.conf").is_file()
@@ -80,9 +92,12 @@ class VaultManager:
             mounted = os.path.ismount(mount_resolved)
 
         if not mounted:
+            was_active = self._session_secret is not None or self._unlocked_at is not None
             self._session_secret = None
             self._unlocked_at = None
             self._last_activity_at = None
+            if was_active:
+                self._run_on_lock_callbacks()
 
         return mounted
 
@@ -219,6 +234,7 @@ class VaultManager:
     async def lock(self) -> dict[str, object]:
         async with self._lock:
             self._session_secret = None
+            self._run_on_lock_callbacks()
             for ev in list(self._active_streams):
                 ev.set()
 

@@ -24,16 +24,27 @@
   const closeModalBtn = document.getElementById("close-modal-btn");
   const viewerTitle = document.getElementById("viewer-title");
   const viewerStage = document.getElementById("viewer-stage");
+  const skipSettingBtn = document.getElementById("skip-setting-btn");
   const androidPlayerBtn = document.getElementById("android-player-btn");
   const vlcPlayerBtn = document.getElementById("vlc-player-btn");
   const copyUrlBtn = document.getElementById("copy-url-btn");
   const downloadBtn = document.getElementById("download-btn");
   const viewerHint = document.getElementById("viewer-hint");
+  const viewButtons = Array.from(document.querySelectorAll(".view-btn"));
+
+  const VIEW_MODE_KEY = "vaultstream_view_mode";
+  const SKIP_SECONDS_KEY = "vaultstream_skip_seconds";
 
   let currentPath = "";
   let currentItems = [];
   let currentStreamUrl = "";
   let wasUnlocked = null;
+  let activeVideoEl = null;
+  let skipToastTimer = null;
+  let viewMode = localStorage.getItem(VIEW_MODE_KEY) || "grid";
+  if (!["list", "grid", "large"].includes(viewMode)) viewMode = "grid";
+  let skipSeconds = parseInt(localStorage.getItem(SKIP_SECONDS_KEY) || "10", 10);
+  if (!Number.isFinite(skipSeconds) || skipSeconds < 1 || skipSeconds > 300) skipSeconds = 10;
 
   const ICONS = {
     folder: "📁",
@@ -76,11 +87,55 @@
       } catch (_) {}
     });
     viewerStage.innerHTML = "";
+    activeVideoEl = null;
+    if (skipToastTimer) {
+      clearTimeout(skipToastTimer);
+      skipToastTimer = null;
+    }
     currentStreamUrl = "";
+    skipSettingBtn.classList.add("hidden");
     androidPlayerBtn.classList.add("hidden");
     vlcPlayerBtn.classList.add("hidden");
     viewerHint.textContent = "";
     viewerModal.classList.add("hidden");
+  }
+
+  function applyViewMode(mode) {
+    viewMode = ["list", "grid", "large"].includes(mode) ? mode : "grid";
+    localStorage.setItem(VIEW_MODE_KEY, viewMode);
+    fileListEl.classList.remove("view-list", "view-grid", "view-large");
+    fileListEl.classList.add(`view-${viewMode}`);
+    viewButtons.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === viewMode);
+    });
+  }
+
+  function updateSkipSettingLabel() {
+    skipSettingBtn.textContent = `Skip: ${skipSeconds}s`;
+  }
+
+  function showSkipToast(side, label) {
+    const existing = viewerStage.querySelector(".skip-toast");
+    if (existing) existing.remove();
+    const toast = document.createElement("div");
+    toast.className = `skip-toast ${side}`;
+    toast.textContent = label;
+    viewerStage.appendChild(toast);
+    if (skipToastTimer) clearTimeout(skipToastTimer);
+    skipToastTimer = setTimeout(() => {
+      toast.remove();
+      skipToastTimer = null;
+    }, 650);
+  }
+
+  function seekActiveVideo(deltaSeconds) {
+    if (!activeVideoEl) return;
+    const duration = Number.isFinite(activeVideoEl.duration) ? activeVideoEl.duration : Infinity;
+    const next = Math.max(0, Math.min(duration, (activeVideoEl.currentTime || 0) + deltaSeconds));
+    activeVideoEl.currentTime = next;
+    const side = deltaSeconds < 0 ? "left" : "right";
+    const text = deltaSeconds < 0 ? `« ${deltaSeconds}s` : `+${deltaSeconds}s »`;
+    showSkipToast(side, text);
   }
 
   function clearBrowserState() {
@@ -194,9 +249,30 @@
       btn.type = "button";
       btn.className = "file-card";
 
-      const icon = document.createElement("div");
-      icon.className = "file-icon";
-      icon.textContent = ICONS[item.category] || ICONS.other;
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "file-thumb-wrap";
+
+      const fallback = document.createElement("div");
+      fallback.className = "file-thumb-fallback";
+      fallback.textContent = ICONS[item.category] || ICONS.other;
+      thumbWrap.appendChild(fallback);
+
+      if (item.has_thumbnail) {
+        const thumbWidth = viewMode === "large" ? 560 : 360;
+        const img = document.createElement("img");
+        img.className = "file-thumb";
+        img.loading = "lazy";
+        img.alt = "";
+        img.src = `/api/thumbnail?path=${encodeURIComponent(item.path)}&w=${thumbWidth}`;
+        img.addEventListener("load", () => {
+          fallback.classList.add("hidden");
+        });
+        img.addEventListener("error", () => {
+          img.remove();
+          fallback.classList.remove("hidden");
+        });
+        thumbWrap.appendChild(img);
+      }
 
       const meta = document.createElement("div");
       meta.className = "file-meta";
@@ -214,7 +290,7 @@
 
       meta.appendChild(name);
       meta.appendChild(info);
-      btn.appendChild(icon);
+      btn.appendChild(thumbWrap);
       btn.appendChild(meta);
 
       btn.addEventListener("click", () => {
@@ -274,6 +350,40 @@
       }
 
       viewerStage.appendChild(video);
+      activeVideoEl = video;
+      updateSkipSettingLabel();
+      skipSettingBtn.classList.remove("hidden");
+
+      let lastTapTime = 0;
+      let lastTapSide = "";
+      video.addEventListener("touchend", (event) => {
+        if (event.changedTouches.length !== 1) return;
+        const rect = video.getBoundingClientRect();
+        const x = event.changedTouches[0].clientX - rect.left;
+        const side = x < rect.width * 0.4 ? "left" : (x > rect.width * 0.6 ? "right" : "");
+        const now = Date.now();
+        if (side && side === lastTapSide && now - lastTapTime < 320) {
+          event.preventDefault();
+          seekActiveVideo(side === "left" ? -skipSeconds : skipSeconds);
+          lastTapTime = 0;
+          lastTapSide = "";
+        } else {
+          lastTapTime = now;
+          lastTapSide = side;
+        }
+      });
+
+      video.addEventListener("dblclick", (event) => {
+        const rect = video.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        if (x < rect.width * 0.4) {
+          event.preventDefault();
+          seekActiveVideo(-skipSeconds);
+        } else if (x > rect.width * 0.6) {
+          event.preventDefault();
+          seekActiveVideo(skipSeconds);
+        }
+      });
 
       const urlObj = new URL(absoluteStreamUrl);
       const scheme = urlObj.protocol.replace(":", "");
@@ -285,7 +395,7 @@
       vlcPlayerBtn.classList.remove("hidden");
 
       viewerHint.textContent =
-        "Tip: For MKV, HEVC, or DTS files that browsers cannot decode natively, tap Open in Android Player or Open in VLC.";
+        `Double-tap left/right (or use Arrow keys) to skip ${skipSeconds}s. For MKV/HEVC/DTS, tap Open in Android Player or VLC.`;
     } else if (item.category === "audio") {
       const audio = document.createElement("audio");
       audio.controls = true;
@@ -381,8 +491,39 @@
   modalBackdrop.addEventListener("click", stopAndCloseViewer);
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !viewerModal.classList.contains("hidden")) {
+    if (viewerModal.classList.contains("hidden")) return;
+    if (event.key === "Escape") {
       stopAndCloseViewer();
+    } else if (activeVideoEl && event.key === "ArrowLeft") {
+      event.preventDefault();
+      seekActiveVideo(-skipSeconds);
+    } else if (activeVideoEl && event.key === "ArrowRight") {
+      event.preventDefault();
+      seekActiveVideo(skipSeconds);
+    }
+  });
+
+  viewButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      applyViewMode(btn.dataset.view);
+      renderFiles();
+    });
+  });
+
+  skipSettingBtn.addEventListener("click", () => {
+    const raw = window.prompt("Double-tap skip duration in seconds (1 - 300):", String(skipSeconds));
+    if (raw === null) return;
+    const parsed = parseInt(raw.trim(), 10);
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 300) {
+      window.alert("Please enter a number between 1 and 300 seconds.");
+      return;
+    }
+    skipSeconds = parsed;
+    localStorage.setItem(SKIP_SECONDS_KEY, String(skipSeconds));
+    updateSkipSettingLabel();
+    if (activeVideoEl) {
+      viewerHint.textContent =
+        `Double-tap left/right (or use Arrow keys) to skip ${skipSeconds}s. For MKV/HEVC/DTS, tap Open in Android Player or VLC.`;
     }
   });
 
@@ -404,6 +545,7 @@
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
 
+  applyViewMode(viewMode);
   fetchStatus();
   setInterval(fetchStatus, 30000);
 })();

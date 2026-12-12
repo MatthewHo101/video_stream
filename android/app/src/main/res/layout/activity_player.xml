@@ -13,6 +13,36 @@
         app:show_buffering="when_playing"
         app:use_controller="true" />
 
+    <TextView
+        android:id="@+id/skipLeftOverlay"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="start|center_vertical"
+        android:layout_marginStart="36dp"
+        android:background="#CC0F172A"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp"
+        android:text="« -10s"
+        android:textColor="@color/vs_primary"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/skipRightOverlay"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end|center_vertical"
+        android:layout_marginEnd="36dp"
+        android:background="#CC0F172A"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp"
+        android:text="+10s »"
+        android:textColor="@color/vs_primary"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/playerTopBar"
         android:layout_width="match_parent"
@@ -46,6 +76,21 @@
             android:textColor="@color/vs_text"
             android:textSize="14sp"
             android:textStyle="bold" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/skipSettingsBtn"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="6dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="Skip: 10s"
+            android:textColor="@color/vs_text"
+            android:textSize="12sp"
+            app:strokeColor="@color/vs_border" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/externalPlayerBtn"

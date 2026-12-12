@@ -60,6 +60,7 @@ def test_list_directory_sorting_and_subtitles(tmp_path: Path) -> None:
     movie_item = next(item for item in listing["items"] if item["name"] == "movie.mp4")
     assert movie_item["category"] == "video"
     assert movie_item["has_subtitle"] is True
+    assert movie_item["has_thumbnail"] is True
     assert movie_item["mime_type"] == "video/mp4"
 
     vtt = find_and_read_subtitle(mount_dir, "movie.mp4")
@@ -108,7 +109,30 @@ def test_locked_endpoints_return_423(tmp_path: Path) -> None:
             res_sub = await client.get("/api/subtitle", params={"path": "video.mp4"})
             assert res_sub.status_code == 423
 
+            res_thumb = await client.get("/api/thumbnail", params={"path": "video.mp4"})
+            assert res_thumb.status_code == 423
+
     asyncio.run(run())
+
+
+def test_thumbnail_cache_lru_and_clear() -> None:
+    from app.thumbnails import ThumbnailCache
+
+    cache = ThumbnailCache(max_entries=2, max_bytes=2048)
+    k1 = ("a.mp4", 1, 10, 360)
+    k2 = ("b.mp4", 1, 10, 360)
+    k3 = ("c.mp4", 1, 10, 360)
+
+    cache.put(k1, b"x" * 900)
+    cache.put(k2, b"y" * 900)
+    assert cache.get(k1) is not None
+    cache.put(k3, b"z" * 900)  # evicts k2 (LRU)
+    assert cache.get(k2) is None
+    assert cache.get(k1) is not None
+    assert cache.get(k3) is not None
+
+    cache.clear()
+    assert cache.size == 0
 
 
 def test_apk_download_endpoint_and_status_flag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

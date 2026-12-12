@@ -15,6 +15,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
@@ -39,12 +40,12 @@ class MainActivity : AppCompatActivity() {
 
         prefs = PrefsStore(this)
         adapter = FileAdapter(
+            scope = lifecycleScope,
             onClick = { item -> handleItemClick(item) },
             onLongClick = { item -> handleItemLongClick(item) },
         )
 
-        binding.fileRecyclerView.layoutManager = LinearLayoutManager(this)
-        binding.fileRecyclerView.adapter = adapter
+        applyViewMode(prefs.getViewMode())
 
         val savedUrl = prefs.getServerUrl()
         if (savedUrl.isNotEmpty()) {
@@ -62,6 +63,7 @@ class MainActivity : AppCompatActivity() {
         binding.topLockBtn.setOnClickListener { lockVault() }
         binding.serverSettingsBtn.setOnClickListener { showServerUrlDialog() }
         binding.upFolderBtn.setOnClickListener { loadFiles(parentPath) }
+        binding.viewModeBtn.setOnClickListener { showViewModeDialog() }
         binding.swipeRefresh.setOnRefreshListener { loadFiles(currentPath) }
         binding.searchInput.doAfterTextChanged { applyFilter() }
 
@@ -149,6 +151,7 @@ class MainActivity : AppCompatActivity() {
             binding.lockedView.visibility = View.VISIBLE
             allItems = emptyList()
             adapter.submitList(emptyList())
+            ThumbnailLoader.clear()
             currentPath = ""
             parentPath = ""
             if (!status.cipherConfigured) {
@@ -278,6 +281,7 @@ class MainActivity : AppCompatActivity() {
     private fun loadFiles(relPath: String) {
         val url = currentServerUrl()
         if (url.isEmpty()) return
+        adapter.baseUrl = url
         showBrowserError(null)
         binding.swipeRefresh.isRefreshing = true
 
@@ -413,6 +417,40 @@ class MainActivity : AppCompatActivity() {
                     binding.serverUrlInput.setText(normalized)
                     refreshStatus()
                 }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun applyViewMode(mode: String) {
+        val normalized = if (mode in setOf("list", "grid", "large")) mode else "grid"
+        adapter.viewMode = normalized
+        binding.viewModeBtn.text = when (normalized) {
+            "list" -> "View: List"
+            "large" -> "View: Large"
+            else -> "View: Grid"
+        }
+        binding.fileRecyclerView.layoutManager = if (normalized == "grid") {
+            GridLayoutManager(this, 2)
+        } else {
+            LinearLayoutManager(this)
+        }
+        binding.fileRecyclerView.adapter = adapter
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun showViewModeDialog() {
+        val modes = arrayOf("list", "grid", "large")
+        val labels = arrayOf("List", "Grid (2 columns)", "Large Cards")
+        val currentIdx = modes.indexOf(prefs.getViewMode()).coerceAtLeast(0)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Display Layout")
+            .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                val selected = modes[which]
+                prefs.setViewMode(selected)
+                applyViewMode(selected)
+                dialog.dismiss()
             }
             .setNegativeButton("Cancel", null)
             .show()

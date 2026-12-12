@@ -58,6 +58,24 @@ class PrefsStore(context: Context) {
             .apply()
     }
 
+    fun getViewMode(): String {
+        val raw = prefs.getString(KEY_VIEW_MODE, "grid").orEmpty()
+        return if (raw in setOf("list", "grid", "large")) raw else "grid"
+    }
+
+    fun setViewMode(mode: String) {
+        val normalized = if (mode in setOf("list", "grid", "large")) mode else "grid"
+        prefs.edit().putString(KEY_VIEW_MODE, normalized).apply()
+    }
+
+    fun getSkipSeconds(): Int {
+        return prefs.getInt(KEY_SKIP_SECONDS, 10).coerceIn(1, 300)
+    }
+
+    fun setSkipSeconds(seconds: Int) {
+        prefs.edit().putInt(KEY_SKIP_SECONDS, seconds.coerceIn(1, 300)).apply()
+    }
+
     private fun getOrCreateSecretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
@@ -81,6 +99,8 @@ class PrefsStore(context: Context) {
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_PW_CIPHER = "pw_cipher"
         private const val KEY_PW_IV = "pw_iv"
+        private const val KEY_VIEW_MODE = "view_mode"
+        private const val KEY_SKIP_SECONDS = "skip_seconds"
         private const val KEY_ALIAS = "vaultstream_passphrase_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"

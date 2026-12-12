@@ -86,6 +86,7 @@ object ApiClient {
                                 mtime = item.optLong("mtime", 0L),
                                 mimeType = item.optString("mime_type", "application/octet-stream"),
                                 hasSubtitle = item.optBoolean("has_subtitle", false),
+                                hasThumbnail = item.optBoolean("has_thumbnail", false),
                             )
                         )
                     }
@@ -135,6 +136,10 @@ object ApiClient {
 
     fun buildSubtitleUrl(baseUrl: String, relPath: String): String {
         return "${normalizeBaseUrl(baseUrl)}/api/subtitle?path=${Uri.encode(relPath)}"
+    }
+
+    fun buildThumbnailUrl(baseUrl: String, relPath: String, width: Int = 360): String {
+        return "${normalizeBaseUrl(baseUrl)}/api/thumbnail?path=${Uri.encode(relPath)}&w=$width"
     }
 
     private fun executeForString(request: Request): String {

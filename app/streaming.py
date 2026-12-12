@@ -134,6 +134,7 @@ def list_directory(mount_dir: Path, rel_path: str = "") -> dict[str, object]:
                     "mtime": int(stat.st_mtime),
                     "mime_type": "inode/directory",
                     "has_subtitle": False,
+                    "has_thumbnail": False,
                 }
             )
         elif entry.is_file():
@@ -152,6 +153,7 @@ def list_directory(mount_dir: Path, rel_path: str = "") -> dict[str, object]:
                     "mtime": int(stat.st_mtime),
                     "mime_type": guess_mime_type(entry),
                     "has_subtitle": has_sub,
+                    "has_thumbnail": category in {"video", "image"},
                 }
             )
 

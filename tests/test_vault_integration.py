@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.config import Settings
+from app.config import Settings, _detect_ffmpeg
 from app.main import create_app
 
 
@@ -56,6 +56,29 @@ def test_real_gocryptfs_unlock_stream_and_lock(tmp_path: Path) -> None:
         (mount_dir / "Movies").mkdir()
         (mount_dir / "Movies" / "sample.mp4").write_bytes(video_bytes)
         (mount_dir / "Movies" / "sample.srt").write_text(srt_text, encoding="utf-8")
+
+        ffmpeg_bin = _detect_ffmpeg()
+        has_ffmpeg = shutil.which(ffmpeg_bin) is not None or Path(ffmpeg_bin).is_file()
+        if has_ffmpeg:
+            subprocess.run(
+                [
+                    ffmpeg_bin,
+                    "-y",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc=duration=1:size=320x180:rate=10",
+                    "-pix_fmt",
+                    "yuv420p",
+                    str(mount_dir / "Movies" / "real_clip.mp4"),
+                ],
+                check=True,
+                capture_output=True,
+            )
+
         subprocess.run([_fusermount_cmd(), "-u", str(mount_dir)], check=True, capture_output=True)
 
         async def run_flow() -> None:
@@ -65,6 +88,7 @@ def test_real_gocryptfs_unlock_stream_and_lock(tmp_path: Path) -> None:
                 read_only=True,
                 idle_timeout_minutes=15,
                 lock_on_shutdown=True,
+                ffmpeg_bin=ffmpeg_bin,
             )
             app = create_app(settings)
             transport = httpx.ASGITransport(app=app)
@@ -143,15 +167,33 @@ def test_real_gocryptfs_unlock_stream_and_lock(tmp_path: Path) -> None:
                 assert tok_stream.status_code == 206
                 assert tok_stream.content == video_bytes[:16]
 
+                # 9b. Real video thumbnail generation + RAM cache + clear on lock
+                if has_ffmpeg:
+                    thumb_res = await client.get(
+                        "/api/thumbnail",
+                        params={"path": "Movies/real_clip.mp4", "w": 240},
+                    )
+                    assert thumb_res.status_code == 200
+                    assert thumb_res.headers.get("content-type", "").startswith("image/jpeg")
+                    assert "no-store" in thumb_res.headers.get("cache-control", "")
+                    assert thumb_res.content.startswith(b"\xff\xd8")
+                    assert app.state.thumbs.cache.size >= 1
+
                 # 10. Lock unmounts vault and denies access
                 lock_res = await client.post("/api/lock")
                 assert lock_res.status_code == 200
                 assert lock_res.json()["locked"] is True
+                assert app.state.thumbs.cache.size == 0
 
                 after_files = await client.get("/api/files")
                 assert after_files.status_code == 423
                 after_stream = await client.get(stream_url)
                 assert after_stream.status_code == 423
+                after_thumb = await client.get(
+                    "/api/thumbnail",
+                    params={"path": "Movies/real_clip.mp4"},
+                )
+                assert after_thumb.status_code == 423
 
         asyncio.run(run_flow())
     finally:
