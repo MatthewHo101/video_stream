@@ -59,12 +59,14 @@ class PrefsStore(context: Context) {
     }
 
     fun getViewMode(): String {
-        val raw = prefs.getString(KEY_VIEW_MODE, "grid").orEmpty()
-        return if (raw in setOf("list", "grid", "large")) raw else "grid"
+        val raw = prefs.getString(KEY_VIEW_MODE, "grid2").orEmpty()
+        val mapped = if (raw == "grid") "grid2" else raw
+        return if (mapped in VALID_VIEW_MODES) mapped else "grid2"
     }
 
     fun setViewMode(mode: String) {
-        val normalized = if (mode in setOf("list", "grid", "large")) mode else "grid"
+        val mapped = if (mode == "grid") "grid2" else mode
+        val normalized = if (mapped in VALID_VIEW_MODES) mapped else "grid2"
         prefs.edit().putString(KEY_VIEW_MODE, normalized).apply()
     }
 
@@ -74,6 +76,16 @@ class PrefsStore(context: Context) {
 
     fun setSkipSeconds(seconds: Int) {
         prefs.edit().putInt(KEY_SKIP_SECONDS, seconds.coerceIn(1, 300)).apply()
+    }
+
+    fun getPlaybackQuality(): String {
+        val raw = prefs.getString(KEY_PLAYBACK_QUALITY, "original").orEmpty()
+        return if (raw in VALID_QUALITIES) raw else "original"
+    }
+
+    fun setPlaybackQuality(quality: String) {
+        val normalized = if (quality in VALID_QUALITIES) quality else "original"
+        prefs.edit().putString(KEY_PLAYBACK_QUALITY, normalized).apply()
     }
 
     private fun getOrCreateSecretKey(): SecretKey {
@@ -101,6 +113,9 @@ class PrefsStore(context: Context) {
         private const val KEY_PW_IV = "pw_iv"
         private const val KEY_VIEW_MODE = "view_mode"
         private const val KEY_SKIP_SECONDS = "skip_seconds"
+        private const val KEY_PLAYBACK_QUALITY = "playback_quality"
+        private val VALID_VIEW_MODES = setOf("list", "icons", "grid2", "grid3", "grid4", "large")
+        private val VALID_QUALITIES = setOf("original", "720p", "480p", "360p")
         private const val KEY_ALIAS = "vaultstream_passphrase_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"

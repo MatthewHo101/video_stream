@@ -325,11 +325,12 @@ class MainActivity : AppCompatActivity() {
             return
         }
         lifecycleScope.launch {
-            val streamUrl = resolveStreamUrl(item.path)
+            val baseUrl = currentServerUrl()
+            val (streamUrl, streamToken) = resolveStreamTarget(item.path)
             when (item.category) {
                 "video", "audio" -> {
                     val subtitleUrl = if (item.hasSubtitle) {
-                        ApiClient.buildSubtitleUrl(currentServerUrl(), item.path)
+                        ApiClient.buildSubtitleUrl(baseUrl, item.path)
                     } else {
                         null
                     }
@@ -338,6 +339,10 @@ class MainActivity : AppCompatActivity() {
                         putExtra(PlayerActivity.EXTRA_STREAM_URL, streamUrl)
                         putExtra(PlayerActivity.EXTRA_SUBTITLE_URL, subtitleUrl)
                         putExtra(PlayerActivity.EXTRA_MIME_TYPE, item.mimeType)
+                        putExtra(PlayerActivity.EXTRA_BASE_URL, baseUrl)
+                        putExtra(PlayerActivity.EXTRA_REL_PATH, item.path)
+                        putExtra(PlayerActivity.EXTRA_STREAM_TOKEN, streamToken)
+                        putExtra(PlayerActivity.EXTRA_IS_VIDEO, item.category == "video")
                     }
                     startActivity(intent)
                 }
@@ -376,14 +381,18 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private suspend fun resolveStreamUrl(relPath: String): String {
+    private suspend fun resolveStreamTarget(relPath: String): Pair<String, String?> {
         val baseUrl = currentServerUrl()
         return try {
             val res = ApiClient.createStreamToken(baseUrl, relPath)
-            ApiClient.buildStreamUrl(baseUrl, relPath, res.token)
+            ApiClient.buildStreamUrl(baseUrl, relPath, res.token) to res.token
         } catch (_: Exception) {
-            ApiClient.buildStreamUrl(baseUrl, relPath, null)
+            ApiClient.buildStreamUrl(baseUrl, relPath, null) to null
         }
+    }
+
+    private suspend fun resolveStreamUrl(relPath: String): String {
+        return resolveStreamTarget(relPath).first
     }
 
     private fun openExternal(streamUrl: String, mimeType: String) {
@@ -423,25 +432,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyViewMode(mode: String) {
-        val normalized = if (mode in setOf("list", "grid", "large")) mode else "grid"
+        val mapped = if (mode == "grid") "grid2" else mode
+        val normalized = if (mapped in setOf("list", "icons", "grid2", "grid3", "grid4", "large")) mapped else "grid2"
         adapter.viewMode = normalized
         binding.viewModeBtn.text = when (normalized) {
             "list" -> "View: List"
+            "icons" -> "View: Icons"
+            "grid3" -> "View: 3 Col"
+            "grid4" -> "View: 4 Col"
             "large" -> "View: Large"
-            else -> "View: Grid"
+            else -> "View: 2 Col"
         }
-        binding.fileRecyclerView.layoutManager = if (normalized == "grid") {
-            GridLayoutManager(this, 2)
-        } else {
-            LinearLayoutManager(this)
+        binding.fileRecyclerView.layoutManager = when (normalized) {
+            "grid2" -> GridLayoutManager(this, 2)
+            "grid3" -> GridLayoutManager(this, 3)
+            "grid4", "icons" -> GridLayoutManager(this, 4)
+            else -> LinearLayoutManager(this)
         }
         binding.fileRecyclerView.adapter = adapter
         adapter.notifyDataSetChanged()
     }
 
     private fun showViewModeDialog() {
-        val modes = arrayOf("list", "grid", "large")
-        val labels = arrayOf("List", "Grid (2 columns)", "Large Cards")
+        val modes = arrayOf("list", "icons", "grid2", "grid3", "grid4", "large")
+        val labels = arrayOf(
+            "List",
+            "Icons (File Explorer)",
+            "Grid (2 columns)",
+            "Grid (3 columns)",
+            "Grid (4 columns)",
+            "Large Cards",
+        )
         val currentIdx = modes.indexOf(prefs.getViewMode()).coerceAtLeast(0)
 
         MaterialAlertDialogBuilder(this)

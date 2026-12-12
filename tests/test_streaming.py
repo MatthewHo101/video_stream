@@ -112,6 +112,15 @@ def test_locked_endpoints_return_423(tmp_path: Path) -> None:
             res_thumb = await client.get("/api/thumbnail", params={"path": "video.mp4"})
             assert res_thumb.status_code == 423
 
+            res_hls = await client.get("/api/hls/playlist.m3u8", params={"path": "video.mp4", "quality": "360p"})
+            assert res_hls.status_code == 423
+
+            res_seg = await client.get("/api/hls/seg/0.ts", params={"path": "video.mp4", "quality": "360p"})
+            assert res_seg.status_code == 423
+
+            res_tc = await client.get("/api/transcode", params={"path": "video.mp4", "quality": "360p"})
+            assert res_tc.status_code == 423
+
     asyncio.run(run())
 
 

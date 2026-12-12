@@ -19,6 +19,7 @@ from app.streaming import (
     resolve_safe_path,
 )
 from app.thumbnails import ThumbnailService
+from app.transcode import QUALITY_PRESETS, TranscodeService
 from app.vault import (
     InvalidPasswordError,
     VaultConfigError,
@@ -47,7 +48,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ffmpeg_bin=cfg.ffmpeg_bin,
         max_bytes=cfg.thumbnail_cache_max_mb * 1024 * 1024,
     )
+    transcoder = TranscodeService(
+        ffmpeg_bin=cfg.ffmpeg_bin,
+        ffprobe_bin=cfg.ffprobe_bin,
+        max_cache_bytes=cfg.transcode_cache_max_mb * 1024 * 1024,
+    )
     vault.register_on_lock(thumbs.clear_and_cancel)
+    vault.register_on_lock(transcoder.clear_and_cancel)
 
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
@@ -83,10 +90,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = cfg
     app.state.vault = vault
     app.state.thumbs = thumbs
+    app.state.transcoder = transcoder
 
     def _require_unlocked() -> None:
         if not vault.is_unlocked():
             raise HTTPException(status_code=423, detail="Vault is locked")
+
+    def _resolve_media_target(path: str, token: str | None) -> tuple[Path, str]:
+        _require_unlocked()
+        try:
+            target = resolve_safe_path(cfg.mount_dir, path)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail="File not found")
+        rel = target.relative_to(cfg.mount_dir.resolve()).as_posix()
+        if token is not None and not vault.verify_stream_token(rel, token):
+            raise HTTPException(status_code=403, detail="Invalid or expired stream token")
+        return target, rel
 
     @app.get("/api/health")
     async def health() -> dict[str, bool]:
@@ -160,19 +181,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         token: str | None = Query(default=None),
         download: bool = Query(default=False),
     ) -> Response:
-        _require_unlocked()
-        try:
-            target = resolve_safe_path(cfg.mount_dir, path)
-        except PermissionError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
-
-        if not target.is_file():
-            raise HTTPException(status_code=404, detail="File not found")
-
-        rel = target.relative_to(cfg.mount_dir.resolve()).as_posix()
-        if token is not None and not vault.verify_stream_token(rel, token):
-            raise HTTPException(status_code=403, detail="Invalid or expired stream token")
-
+        target, _ = _resolve_media_target(path, token)
         range_header = request.headers.get("range")
         head_only = request.method == "HEAD"
         return build_stream_response(
@@ -181,6 +190,62 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             range_header=range_header,
             head_only=head_only,
             download=download,
+        )
+
+    @app.get("/api/hls/playlist.m3u8")
+    async def hls_playlist(
+        path: str = Query(...),
+        quality: str = Query(...),
+        token: str | None = Query(default=None),
+    ) -> Response:
+        target, rel = _resolve_media_target(path, token)
+        if quality not in QUALITY_PRESETS:
+            raise HTTPException(status_code=400, detail="Unsupported quality preset")
+        try:
+            playlist = await transcoder.build_hls_playlist(target, rel, quality, token=token)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        vault.touch()
+        return Response(
+            content=playlist,
+            media_type="application/vnd.apple.mpegurl",
+            headers=NO_CACHE_HEADERS,
+        )
+
+    @app.get("/api/hls/seg/{seg_index}.ts")
+    async def hls_segment(
+        seg_index: int,
+        path: str = Query(...),
+        quality: str = Query(...),
+        token: str | None = Query(default=None),
+    ) -> Response:
+        target, rel = _resolve_media_target(path, token)
+        if quality not in QUALITY_PRESETS or seg_index < 0:
+            raise HTTPException(status_code=400, detail="Invalid quality or segment index")
+        try:
+            seg_bytes = await transcoder.get_hls_segment(target, rel, quality, seg_index)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        if seg_bytes is None:
+            raise HTTPException(status_code=404, detail="Segment not found")
+        vault.touch()
+        return Response(content=seg_bytes, media_type="video/mp2t", headers=NO_CACHE_HEADERS)
+
+    @app.get("/api/transcode")
+    async def web_transcode(
+        path: str = Query(...),
+        quality: str = Query(...),
+        start: float = Query(default=0.0, ge=0.0),
+        token: str | None = Query(default=None),
+    ) -> Response:
+        target, _ = _resolve_media_target(path, token)
+        if quality not in QUALITY_PRESETS:
+            raise HTTPException(status_code=400, detail="Unsupported quality preset")
+        return transcoder.build_web_transcode_response(
+            vault=vault,
+            target=target,
+            quality=quality,
+            start=start,
         )
 
     @app.get("/api/thumbnail")

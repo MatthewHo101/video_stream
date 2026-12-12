@@ -24,27 +24,38 @@
   const closeModalBtn = document.getElementById("close-modal-btn");
   const viewerTitle = document.getElementById("viewer-title");
   const viewerStage = document.getElementById("viewer-stage");
+  const qualitySelect = document.getElementById("quality-select");
   const skipSettingBtn = document.getElementById("skip-setting-btn");
   const androidPlayerBtn = document.getElementById("android-player-btn");
   const vlcPlayerBtn = document.getElementById("vlc-player-btn");
   const copyUrlBtn = document.getElementById("copy-url-btn");
   const downloadBtn = document.getElementById("download-btn");
   const viewerHint = document.getElementById("viewer-hint");
-  const viewButtons = Array.from(document.querySelectorAll(".view-btn"));
+  const viewModeSelect = document.getElementById("view-mode-select");
 
   const VIEW_MODE_KEY = "vaultstream_view_mode";
   const SKIP_SECONDS_KEY = "vaultstream_skip_seconds";
+  const QUALITY_KEY = "vaultstream_playback_quality";
+  const VALID_VIEW_MODES = ["list", "icons", "grid2", "grid3", "grid4", "large"];
+  const VALID_QUALITIES = ["original", "720p", "480p", "360p"];
 
   let currentPath = "";
   let currentItems = [];
   let currentStreamUrl = "";
+  let currentOpenedItem = null;
   let wasUnlocked = null;
   let activeVideoEl = null;
   let skipToastTimer = null;
-  let viewMode = localStorage.getItem(VIEW_MODE_KEY) || "grid";
-  if (!["list", "grid", "large"].includes(viewMode)) viewMode = "grid";
+
+  let storedView = localStorage.getItem(VIEW_MODE_KEY) || "grid2";
+  if (storedView === "grid") storedView = "grid2";
+  let viewMode = VALID_VIEW_MODES.includes(storedView) ? storedView : "grid2";
+
   let skipSeconds = parseInt(localStorage.getItem(SKIP_SECONDS_KEY) || "10", 10);
   if (!Number.isFinite(skipSeconds) || skipSeconds < 1 || skipSeconds > 300) skipSeconds = 10;
+
+  let playbackQuality = localStorage.getItem(QUALITY_KEY) || "original";
+  if (!VALID_QUALITIES.includes(playbackQuality)) playbackQuality = "original";
 
   const ICONS = {
     folder: "📁",
@@ -88,11 +99,13 @@
     });
     viewerStage.innerHTML = "";
     activeVideoEl = null;
+    currentOpenedItem = null;
     if (skipToastTimer) {
       clearTimeout(skipToastTimer);
       skipToastTimer = null;
     }
     currentStreamUrl = "";
+    qualitySelect.classList.add("hidden");
     skipSettingBtn.classList.add("hidden");
     androidPlayerBtn.classList.add("hidden");
     vlcPlayerBtn.classList.add("hidden");
@@ -101,13 +114,21 @@
   }
 
   function applyViewMode(mode) {
-    viewMode = ["list", "grid", "large"].includes(mode) ? mode : "grid";
+    const normalized = mode === "grid" ? "grid2" : mode;
+    viewMode = VALID_VIEW_MODES.includes(normalized) ? normalized : "grid2";
     localStorage.setItem(VIEW_MODE_KEY, viewMode);
-    fileListEl.classList.remove("view-list", "view-grid", "view-large");
+    fileListEl.classList.remove(
+      "view-list",
+      "view-icons",
+      "view-grid2",
+      "view-grid3",
+      "view-grid4",
+      "view-large"
+    );
     fileListEl.classList.add(`view-${viewMode}`);
-    viewButtons.forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.view === viewMode);
-    });
+    if (viewModeSelect) {
+      viewModeSelect.value = viewMode;
+    }
   }
 
   function updateSkipSettingLabel() {
@@ -258,7 +279,9 @@
       thumbWrap.appendChild(fallback);
 
       if (item.has_thumbnail) {
-        const thumbWidth = viewMode === "large" ? 560 : 360;
+        const thumbWidth = viewMode === "large"
+          ? 560
+          : (viewMode === "icons" || viewMode === "grid4" ? 180 : (viewMode === "grid3" ? 240 : 360));
         const img = document.createElement("img");
         img.className = "file-thumb";
         img.loading = "lazy";
@@ -321,8 +344,36 @@
     return new URL(fallbackPath, window.location.origin).href;
   }
 
+  function videoUrlForQuality(itemPath, directUrl, quality, startSeconds = 0) {
+    if (quality === "original") return directUrl;
+    const base = `/api/transcode?path=${encodeURIComponent(itemPath)}&quality=${encodeURIComponent(quality)}`;
+    const withStart = startSeconds > 0 ? `${base}&start=${startSeconds.toFixed(1)}` : base;
+    return new URL(withStart, window.location.origin).href;
+  }
+
+  function applyVideoSource(video, item, directUrl, quality, resumeAt = 0, autoPlay = false) {
+    const srcUrl = videoUrlForQuality(item.path, directUrl, quality, quality === "original" ? 0 : resumeAt);
+    currentStreamUrl = srcUrl;
+    video.src = srcUrl;
+    if (quality === "original" && resumeAt > 0) {
+      video.addEventListener(
+        "loadedmetadata",
+        () => {
+          try {
+            video.currentTime = resumeAt;
+          } catch (_) {}
+          if (autoPlay) video.play().catch(() => {});
+        },
+        { once: true }
+      );
+    } else if (autoPlay) {
+      video.play().catch(() => {});
+    }
+  }
+
   async function openItem(item) {
     stopAndCloseViewer();
+    currentOpenedItem = item;
     viewerTitle.textContent = item.name;
     viewerModal.classList.remove("hidden");
 
@@ -337,7 +388,7 @@
       video.controls = true;
       video.playsInline = true;
       video.preload = "metadata";
-      video.src = absoluteStreamUrl;
+      video.dataset.directUrl = absoluteStreamUrl;
 
       if (item.has_subtitle) {
         const track = document.createElement("track");
@@ -349,8 +400,12 @@
         video.appendChild(track);
       }
 
+      applyVideoSource(video, item, absoluteStreamUrl, playbackQuality, 0, false);
+
       viewerStage.appendChild(video);
       activeVideoEl = video;
+      qualitySelect.value = playbackQuality;
+      qualitySelect.classList.remove("hidden");
       updateSkipSettingLabel();
       skipSettingBtn.classList.remove("hidden");
 
@@ -503,11 +558,23 @@
     }
   });
 
-  viewButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      applyViewMode(btn.dataset.view);
+  if (viewModeSelect) {
+    viewModeSelect.addEventListener("change", () => {
+      applyViewMode(viewModeSelect.value);
       renderFiles();
     });
+  }
+
+  qualitySelect.addEventListener("change", () => {
+    const nextQuality = VALID_QUALITIES.includes(qualitySelect.value) ? qualitySelect.value : "original";
+    playbackQuality = nextQuality;
+    localStorage.setItem(QUALITY_KEY, playbackQuality);
+    if (activeVideoEl && currentOpenedItem) {
+      const resumeAt = activeVideoEl.currentTime || 0;
+      const wasPlaying = !activeVideoEl.paused;
+      const directUrl = activeVideoEl.dataset.directUrl || currentStreamUrl;
+      applyVideoSource(activeVideoEl, currentOpenedItem, directUrl, playbackQuality, resumeAt, wasPlaying);
+    }
   });
 
   skipSettingBtn.addEventListener("click", () => {

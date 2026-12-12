@@ -17,7 +17,7 @@ class FileAdapter(
 
     private val items = mutableListOf<VaultItem>()
 
-    var viewMode: String = "grid"
+    var viewMode: String = "grid2"
     var baseUrl: String = ""
 
     fun submitList(newItems: List<VaultItem>) {
@@ -29,6 +29,8 @@ class FileAdapter(
     override fun getItemViewType(position: Int): Int {
         return when (viewMode) {
             "list" -> VIEW_TYPE_LIST
+            "icons" -> VIEW_TYPE_ICONS
+            "grid3", "grid4" -> VIEW_TYPE_GRID_COMPACT
             "large" -> VIEW_TYPE_LARGE
             else -> VIEW_TYPE_GRID
         }
@@ -37,6 +39,8 @@ class FileAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val layoutRes = when (viewType) {
             VIEW_TYPE_LIST -> R.layout.item_vault_file_list
+            VIEW_TYPE_ICONS -> R.layout.item_vault_file_icon
+            VIEW_TYPE_GRID_COMPACT -> R.layout.item_vault_file_grid_compact
             VIEW_TYPE_LARGE -> R.layout.item_vault_file_large
             else -> R.layout.item_vault_file_grid
         }
@@ -66,15 +70,30 @@ class FileAdapter(
                 else -> "📦"
             }
             nameText.text = item.name
-            infoText.text = if (item.isDir) {
-                "Folder"
+
+            if (viewMode == "icons") {
+                infoText.visibility = View.GONE
             } else {
-                val cc = if (item.hasSubtitle) " · CC" else ""
-                "${item.category.uppercase(Locale.US)} · ${formatBytes(item.size)}$cc"
+                infoText.visibility = View.VISIBLE
+                infoText.text = if (item.isDir) {
+                    "Folder"
+                } else {
+                    val cc = if (item.hasSubtitle) " · CC" else ""
+                    if (viewMode == "grid4") {
+                        formatBytes(item.size)
+                    } else {
+                        "${item.category.uppercase(Locale.US)} · ${formatBytes(item.size)}$cc"
+                    }
+                }
             }
 
             if (item.hasThumbnail && baseUrl.isNotEmpty()) {
-                val width = if (viewMode == "large") 560 else 360
+                val width = when (viewMode) {
+                    "large" -> 560
+                    "icons", "grid4" -> 180
+                    "grid3" -> 240
+                    else -> 360
+                }
                 val thumbUrl = ApiClient.buildThumbnailUrl(baseUrl, item.path, width)
                 ThumbnailLoader.load(thumbUrl, thumbImage, iconText, scope)
             } else {
@@ -94,8 +113,10 @@ class FileAdapter(
 
     companion object {
         private const val VIEW_TYPE_LIST = 0
-        private const val VIEW_TYPE_GRID = 1
-        private const val VIEW_TYPE_LARGE = 2
+        private const val VIEW_TYPE_ICONS = 1
+        private const val VIEW_TYPE_GRID = 2
+        private const val VIEW_TYPE_GRID_COMPACT = 3
+        private const val VIEW_TYPE_LARGE = 4
 
         fun formatBytes(bytes: Long): String {
             if (bytes <= 0L) return "0 B"

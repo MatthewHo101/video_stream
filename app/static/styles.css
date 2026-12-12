@@ -309,20 +309,15 @@ input:focus {
   max-width: 560px;
 }
 
-.view-switcher {
-  display: inline-flex;
-  gap: 0.25rem;
-}
-
-.view-btn {
-  padding: 0.45rem 0.7rem;
-  font-size: 0.84rem;
-}
-
-.view-btn.active {
-  background: var(--primary);
-  color: #082f49;
-  border-color: var(--primary);
+.select-control {
+  background: var(--surface-alt);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .file-grid {
@@ -336,14 +331,36 @@ input:focus {
   gap: 0.55rem;
 }
 
-.file-grid.view-grid {
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+.file-grid.view-icons {
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 0.6rem;
+}
+
+.file-grid.view-grid2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.85rem;
+}
+
+.file-grid.view-grid3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.file-grid.view-grid4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
 }
 
 .file-grid.view-large {
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   gap: 1.05rem;
+}
+
+@media (max-width: 640px) {
+  .file-grid.view-grid3,
+  .file-grid.view-grid4 {
+    gap: 0.45rem;
+  }
 }
 
 .file-card {
@@ -367,6 +384,27 @@ input:focus {
   align-items: center;
   gap: 0.85rem;
   padding: 0.6rem 0.85rem;
+}
+
+.file-grid.view-icons .file-card {
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.4rem;
+  background: transparent;
+  border-color: transparent;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.file-grid.view-icons .file-card:hover {
+  background: rgba(30, 41, 59, 0.75);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.file-grid.view-grid3 .file-card,
+.file-grid.view-grid4 .file-card {
+  padding: 0.45rem;
+  gap: 0.45rem;
 }
 
 .file-card:hover {
@@ -394,6 +432,15 @@ input:focus {
   aspect-ratio: auto;
 }
 
+.file-grid.view-icons .file-thumb-wrap {
+  width: 68px;
+  height: 68px;
+  aspect-ratio: auto;
+  border-radius: 10px;
+  border-color: transparent;
+  background: rgba(15, 23, 42, 0.65);
+}
+
 .file-thumb {
   width: 100%;
   height: 100%;
@@ -407,6 +454,34 @@ input:focus {
 
 .file-grid.view-list .file-thumb-fallback {
   font-size: 1.45rem;
+}
+
+.file-grid.view-icons .file-thumb-fallback {
+  font-size: 2.3rem;
+}
+
+.file-grid.view-icons .file-name {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.file-grid.view-icons .file-info {
+  display: none;
+}
+
+.file-grid.view-grid4 .file-name {
+  font-size: 0.8rem;
+}
+
+.file-grid.view-grid4 .file-info {
+  font-size: 0.72rem;
 }
 
 .file-meta {

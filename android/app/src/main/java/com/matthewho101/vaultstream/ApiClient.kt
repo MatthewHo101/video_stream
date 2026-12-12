@@ -142,6 +142,22 @@ object ApiClient {
         return "${normalizeBaseUrl(baseUrl)}/api/thumbnail?path=${Uri.encode(relPath)}&w=$width"
     }
 
+    fun buildHlsPlaylistUrl(
+        baseUrl: String,
+        relPath: String,
+        quality: String,
+        token: String? = null,
+    ): String {
+        val base = normalizeBaseUrl(baseUrl)
+        val encodedPath = Uri.encode(relPath)
+        val encodedQuality = Uri.encode(quality)
+        return if (token.isNullOrBlank()) {
+            "$base/api/hls/playlist.m3u8?path=$encodedPath&quality=$encodedQuality"
+        } else {
+            "$base/api/hls/playlist.m3u8?path=$encodedPath&quality=$encodedQuality&token=${Uri.encode(token)}"
+        }
+    }
+
     private fun executeForString(request: Request): String {
         sharedHttpClient.newCall(request).execute().use { resp ->
             val text = resp.body?.string().orEmpty()

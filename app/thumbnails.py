@@ -3,8 +3,9 @@ from __future__ import annotations
 import asyncio
 from collections import OrderedDict
 from pathlib import Path
+from typing import Any
 
-CacheKey = tuple[str, int, int, int]
+CacheKey = tuple[Any, ...]
 
 
 class ThumbnailCache:

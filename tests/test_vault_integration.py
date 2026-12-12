@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.config import Settings, _detect_ffmpeg
+from app.config import Settings, _detect_binary
 from app.main import create_app
 
 
@@ -57,8 +57,10 @@ def test_real_gocryptfs_unlock_stream_and_lock(tmp_path: Path) -> None:
         (mount_dir / "Movies" / "sample.mp4").write_bytes(video_bytes)
         (mount_dir / "Movies" / "sample.srt").write_text(srt_text, encoding="utf-8")
 
-        ffmpeg_bin = _detect_ffmpeg()
+        ffmpeg_bin = _detect_binary("ffmpeg")
+        ffprobe_bin = _detect_binary("ffprobe")
         has_ffmpeg = shutil.which(ffmpeg_bin) is not None or Path(ffmpeg_bin).is_file()
+        has_ffprobe = shutil.which(ffprobe_bin) is not None or Path(ffprobe_bin).is_file()
         if has_ffmpeg:
             subprocess.run(
                 [
@@ -89,6 +91,7 @@ def test_real_gocryptfs_unlock_stream_and_lock(tmp_path: Path) -> None:
                 idle_timeout_minutes=15,
                 lock_on_shutdown=True,
                 ffmpeg_bin=ffmpeg_bin,
+                ffprobe_bin=ffprobe_bin,
             )
             app = create_app(settings)
             transport = httpx.ASGITransport(app=app)
@@ -179,11 +182,39 @@ def test_real_gocryptfs_unlock_stream_and_lock(tmp_path: Path) -> None:
                     assert thumb_res.content.startswith(b"\xff\xd8")
                     assert app.state.thumbs.cache.size >= 1
 
+                # 9c. Real HLS quality transcode + RAM segment cache
+                if has_ffmpeg and has_ffprobe:
+                    bad_q = await client.get(
+                        "/api/hls/playlist.m3u8",
+                        params={"path": "Movies/real_clip.mp4", "quality": "999p"},
+                    )
+                    assert bad_q.status_code == 400
+
+                    pl_res = await client.get(
+                        "/api/hls/playlist.m3u8",
+                        params={"path": "Movies/real_clip.mp4", "quality": "360p"},
+                    )
+                    assert pl_res.status_code == 200
+                    assert "#EXTM3U" in pl_res.text
+                    assert "#EXT-X-PLAYLIST-TYPE:VOD" in pl_res.text
+                    assert "/api/hls/seg/0.ts" in pl_res.text
+                    assert "no-store" in pl_res.headers.get("cache-control", "")
+
+                    seg_res = await client.get(
+                        "/api/hls/seg/0.ts",
+                        params={"path": "Movies/real_clip.mp4", "quality": "360p"},
+                    )
+                    assert seg_res.status_code == 200
+                    assert seg_res.headers.get("content-type", "").startswith("video/mp2t")
+                    assert seg_res.content.startswith(b"\x47")
+                    assert app.state.transcoder._segment_cache.size >= 1
+
                 # 10. Lock unmounts vault and denies access
                 lock_res = await client.post("/api/lock")
                 assert lock_res.status_code == 200
                 assert lock_res.json()["locked"] is True
                 assert app.state.thumbs.cache.size == 0
+                assert app.state.transcoder._segment_cache.size == 0
 
                 after_files = await client.get("/api/files")
                 assert after_files.status_code == 423
@@ -194,6 +225,11 @@ def test_real_gocryptfs_unlock_stream_and_lock(tmp_path: Path) -> None:
                     params={"path": "Movies/real_clip.mp4"},
                 )
                 assert after_thumb.status_code == 423
+                after_hls = await client.get(
+                    "/api/hls/playlist.m3u8",
+                    params={"path": "Movies/real_clip.mp4", "quality": "360p"},
+                )
+                assert after_hls.status_code == 423
 
         asyncio.run(run_flow())
     finally:

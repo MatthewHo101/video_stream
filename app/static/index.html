@@ -77,11 +77,14 @@
       <div class="toolbar card">
         <nav id="breadcrumbs" class="breadcrumbs" aria-label="Breadcrumb"></nav>
         <div class="toolbar-controls">
-          <div class="view-switcher" role="group" aria-label="Layout view mode">
-            <button class="btn btn-ghost view-btn" type="button" data-view="list">List</button>
-            <button class="btn btn-ghost view-btn" type="button" data-view="grid">Grid</button>
-            <button class="btn btn-ghost view-btn" type="button" data-view="large">Large</button>
-          </div>
+          <select id="view-mode-select" class="btn btn-secondary select-control" aria-label="Layout view mode">
+            <option value="list">List</option>
+            <option value="icons">Icons (Explorer)</option>
+            <option value="grid2">Grid (2 col)</option>
+            <option value="grid3">Grid (3 col)</option>
+            <option value="grid4">Grid (4 col)</option>
+            <option value="large">Large Cards</option>
+          </select>
           <input
             id="search-input"
             type="search"
@@ -117,6 +120,12 @@
       <div id="viewer-stage" class="viewer-stage"></div>
 
       <div class="viewer-actions" id="viewer-actions">
+        <select id="quality-select" class="btn btn-secondary select-control hidden" aria-label="Playback quality">
+          <option value="original">Quality: Original</option>
+          <option value="720p">Quality: 720p</option>
+          <option value="480p">Quality: 480p</option>
+          <option value="360p">Quality: 360p</option>
+        </select>
         <button id="skip-setting-btn" class="btn btn-secondary hidden" type="button">Skip: 10s</button>
         <a id="android-player-btn" class="btn btn-primary hidden" href="#">Open in Android Player</a>
         <a id="vlc-player-btn" class="btn btn-secondary hidden" href="#">Open in VLC</a>
