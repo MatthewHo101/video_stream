@@ -10,6 +10,7 @@
   const passwordInput = document.getElementById("password-input");
   const togglePwBtn = document.getElementById("toggle-pw-btn");
   const unlockSubmitBtn = document.getElementById("unlock-submit-btn");
+  const apkDownloadLink = document.getElementById("apk-download-link");
 
   const breadcrumbsEl = document.getElementById("breadcrumbs");
   const searchInput = document.getElementById("search-input");
@@ -101,6 +102,9 @@
     metaInfo.textContent = `gocryptfs · ${modeText} · ${timeoutText}`;
 
     setupHint.classList.toggle("hidden", Boolean(status.cipher_configured));
+    if (apkDownloadLink) {
+      apkDownloadLink.classList.toggle("hidden", !Boolean(status.apk_available));
+    }
 
     if (unlocked) {
       statusBadge.textContent = "Unlocked";

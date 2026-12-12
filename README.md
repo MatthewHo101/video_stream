@@ -69,10 +69,33 @@ python3 -m venv .venv
 2. Click the **Install app** icon in the address bar to install **VaultStream** as a desktop app.
 3. Click **Unlock Vault**, enter your passphrase, and click any video to stream. For MKV/HEVC files, click **Open in VLC** or **Copy Stream URL** and paste into VLC/mpv.
 
-### Android
+### Android (PWA)
 1. Open the server URL in Chrome on Android.
 2. Tap **⋮ → Add to Home screen** (Install app) to use VaultStream full-screen.
 3. For MP4/WebM files, play directly in the app. For MKV/HEVC/AC3/DTS files, tap **Open in Android Player** or **Open in VLC** to hand the stream directly to VLC or MX Player.
+
+---
+
+## Android Native App (APK)
+
+The `android/` directory contains a native Kotlin Android client powered by **Media3 ExoPlayer** and **Biometric/PIN** passphrase storage (`AndroidKeyStore`).
+
+### Build Locally with Docker
+```bash
+docker build -f android/Dockerfile.build -t vaultstream-android-builder android
+docker run --rm \
+  -v "$PWD/android:/workspace" \
+  -v vaultstream-gradle-cache:/root/.gradle \
+  vaultstream-android-builder \
+  gradle assembleDebug --no-daemon --max-workers=2
+
+mkdir -p dist
+cp android/app/build/outputs/apk/debug/app-debug.apk dist/VaultStream.apk
+```
+Once `dist/VaultStream.apk` exists on the server, open `http://<server-ip>:8080/download/VaultStream.apk` (or tap **Download Android App (.apk)** on the VaultStream lock screen) on your phone to install it.
+
+### Build on GitHub Actions
+Pushing changes under `android/` triggers [.github/workflows/android-apk.yml](.github/workflows/android-apk.yml), which builds and uploads `VaultStream-debug-apk` as a workflow artifact.
 
 ---
 

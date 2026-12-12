@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="vs_bg">#0B1120</color>
+    <color name="vs_surface">#111827</color>
+    <color name="vs_surface_alt">#1E293B</color>
+    <color name="vs_border">#334155</color>
+    <color name="vs_text">#F1F5F9</color>
+    <color name="vs_muted">#94A3B8</color>
+    <color name="vs_primary">#38BDF8</color>
+    <color name="vs_on_primary">#082F49</color>
+    <color name="vs_danger">#EF4444</color>
+    <color name="vs_success">#22C55E</color>
+    <color name="vs_warning">#F59E0B</color>
+</resources>

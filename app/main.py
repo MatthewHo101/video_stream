@@ -27,6 +27,7 @@ from app.vault import (
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+APK_PATH = Path(__file__).resolve().parent.parent / "dist" / "VaultStream.apk"
 
 
 class UnlockRequest(BaseModel):
@@ -86,7 +87,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/status")
     async def status() -> JSONResponse:
-        return JSONResponse(vault.get_status(), headers=NO_CACHE_HEADERS)
+        data = vault.get_status()
+        data["apk_available"] = APK_PATH.is_file()
+        return JSONResponse(data, headers=NO_CACHE_HEADERS)
 
     @app.post("/api/unlock")
     async def unlock(body: UnlockRequest) -> JSONResponse:
@@ -199,6 +202,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FileResponse(
             STATIC_DIR / "sw.js",
             media_type="application/javascript",
+            headers=NO_CACHE_HEADERS,
+        )
+
+    @app.get("/download/VaultStream.apk")
+    async def download_apk() -> FileResponse:
+        if not APK_PATH.is_file():
+            raise HTTPException(status_code=404, detail="Android APK has not been built yet")
+        return FileResponse(
+            APK_PATH,
+            media_type="application/vnd.android.package-archive",
+            filename="VaultStream.apk",
             headers=NO_CACHE_HEADERS,
         )
 

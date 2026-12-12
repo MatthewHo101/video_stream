@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VaultStream</string>
+    <string name="server_url_hint">Server URL (e.g. http://192.168.1.100:8080)</string>
+    <string name="passphrase_hint">Vault passphrase</string>
+    <string name="unlock_vault">Unlock Vault</string>
+    <string name="unlock_biometric">Unlock with Fingerprint / PIN</string>
+    <string name="lock_vault">Lock Vault</string>
+    <string name="remember_passphrase">Remember passphrase with Fingerprint / PIN</string>
+    <string name="forget_passphrase">Forget saved passphrase</string>
+    <string name="refresh_status">Refresh Status</string>
+    <string name="search_hint">Filter files in folder...</string>
+    <string name="empty_folder">No files match this folder or filter.</string>
+    <string name="status_locked">Locked</string>
+    <string name="status_unlocked">Unlocked</string>
+    <string name="external_player">External Player</string>
+</resources>

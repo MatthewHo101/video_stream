@@ -109,3 +109,38 @@ def test_locked_endpoints_return_423(tmp_path: Path) -> None:
             assert res_sub.status_code == 423
 
     asyncio.run(run())
+
+
+def test_apk_download_endpoint_and_status_flag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.main as main_mod
+
+    fake_apk = tmp_path / "VaultStream.apk"
+    monkeypatch.setattr(main_mod, "APK_PATH", fake_apk)
+
+    async def run() -> None:
+        settings = Settings(
+            cipher_dir=tmp_path / "cipher",
+            mount_dir=tmp_path / "mount",
+            lock_on_shutdown=False,
+        )
+        app = create_app(settings)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            st_missing = await client.get("/api/status")
+            assert st_missing.status_code == 200
+            assert st_missing.json()["apk_available"] is False
+
+            dl_missing = await client.get("/download/VaultStream.apk")
+            assert dl_missing.status_code == 404
+
+            fake_apk.write_bytes(b"PK\x03\x04fake-apk")
+
+            st_present = await client.get("/api/status")
+            assert st_present.status_code == 200
+            assert st_present.json()["apk_available"] is True
+
+            dl_present = await client.get("/download/VaultStream.apk")
+            assert dl_present.status_code == 200
+            assert dl_present.content == b"PK\x03\x04fake-apk"
+
+    asyncio.run(run())
